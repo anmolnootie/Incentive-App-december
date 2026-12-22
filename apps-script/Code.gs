@@ -56,7 +56,12 @@ function getBootstrap() {
 function login(id, pin) {
   var e = auth_(id, pin);
   return { id: e.id, name: e.name, store: e.store, role: e.role, floating: e.store === 'Floating Pool',
-    canApprove: isManager_(e), items: itemsFor_(e) };
+    canApprove: isManager_(e), items: itemsFor_(e), minDate: minDate_() };
+}
+
+function minDate_() {
+  var v = sh_('Settings').getRange('B1').getValue();
+  return v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd') : String(v || '2026-12-01');
 }
 
 function fmtDate_(d) { return Utilities.formatDate(new Date(d), TZ, 'yyyy-MM-dd'); }
@@ -65,9 +70,9 @@ function submitEntries(id, pin, dateStr, storeWorked, rows) {
   var e = auth_(id, pin);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr))) throw new Error('Choose a date.');
   var today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
-  var min = Utilities.formatDate(new Date(Date.now() - 7 * 86400000), TZ, 'yyyy-MM-dd');
+  var min = minDate_();
   if (dateStr > today) throw new Error('Future dates are not allowed.');
-  if (dateStr < min) throw new Error('You can log only the last 7 days. Ask your store manager / head office.');
+  if (dateStr < min) throw new Error('You can log only from ' + min + ' (start of the payout month).');
   var store = e.store === 'Floating Pool' ? String(storeWorked || '') : e.store;
   if (STORES.indexOf(store) < 0 || store === 'Floating Pool') throw new Error('Choose the store you worked at.');
   var allowed = {}; itemsFor_(e).forEach(function (it) { allowed[it.code] = it; });
@@ -97,7 +102,7 @@ function entryRow_(r) {
 function myEntries(id, pin) {
   var e = auth_(id, pin);
   var v = sh_('Entries').getDataRange().getValues(), out = [];
-  for (var i = v.length - 1; i >= 1 && out.length < 60; i--) {
+  for (var i = v.length - 1; i >= 1 && out.length < 300; i--) {
     if (String(v[i][4]) === e.id) out.push(entryRow_(v[i]));
   }
   return out;
