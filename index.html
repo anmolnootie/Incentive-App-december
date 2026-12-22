@@ -32,7 +32,7 @@ button{border:0;border-radius:8px;padding:12px 14px;font-size:15px;font-weight:b
 <div id="login" class="card">
   <label>Store</label><select id="lStore"></select>
   <label>Your name</label><select id="lName"></select>
-  <label>PIN</label><input id="lPin" type="password" inputmode="numeric" maxlength="8" placeholder="Your PIN">
+  
   <button class="pri" id="lBtn">Login</button><div id="lMsg"></div>
 </div>
 <div id="app" class="hide">
@@ -70,8 +70,8 @@ run('getBootstrap',[],function(b){S.emps=b.employees;S.stores=b.stores;
   var st=[...new Set(b.employees.map(function(e){return e.store}))];
   $('lStore').innerHTML='<option value="">Select store</option>'+st.map(function(s){return'<option>'+esc(s)+'</option>'}).join('')},function(e){msg('lMsg',e)});
 $('lStore').onchange=function(){var s=this.value;$('lName').innerHTML='<option value="">Select name</option>'+S.emps.filter(function(e){return e.store===s}).map(function(e){return'<option value="'+esc(e.id)+'">'+esc(e.name)+' ('+esc(e.role)+')</option>'}).join('')};
-$('lBtn').onclick=function(){var id=$('lName').value,pin=$('lPin').value;if(!id||!pin){msg('lMsg','Select your name and enter PIN.');return}
-  $('lBtn').disabled=true;run('login',[id,pin],function(u){$('lBtn').disabled=false;S.u=u;S.pin=pin;$('lPin').value='';start()},function(e){$('lBtn').disabled=false;msg('lMsg',e)})};
+$('lBtn').onclick=function(){var id=$('lName').value,pin='';if(!id){msg('lMsg','Select your store and your name.');return}
+  $('lBtn').disabled=true;run('login',[id,pin],function(u){$('lBtn').disabled=false;S.u=u;S.pin='';start()},function(e){$('lBtn').disabled=false;msg('lMsg',e)})};
 $('out').onclick=function(){S.u=null;S.pin='';$('app').classList.add('hide');$('login').classList.remove('hide');$('lMsg').innerHTML=''};
 function tab(t){['Log','Mine','App'].forEach(function(x){$('v'+x).classList.toggle('hide',x!==t);$('t'+x).classList.toggle('on',x===t)});if(t==='Mine')loadMine();if(t==='App')loadPend()}
 $('tLog').onclick=function(){tab('Log')};$('tMine').onclick=function(){tab('Mine')};$('tApp').onclick=function(){tab('App')};

@@ -31,7 +31,7 @@ function auth_(id, pin) {
     var e = list[i];
     if (e.id === id) {
       if (!isActive_(e)) throw new Error('This ID is not active.');
-      if (!e.pin || e.pin !== pin) throw new Error('Wrong PIN.');
+      // December: no PIN required (login by store + name only)
       return e;
     }
   }
