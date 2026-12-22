@@ -1,9 +1,6 @@
-# Pet Point Incentive Log
+# Pet Point - December 2026 incentive data
 
-Installable web app (PWA) where store staff log daily incentive counts; managers approve; data is stored in a Google Sheet.
+A simple page where store managers send December incentive totals for their store (self + helpers). Floating managers, vets and paravets send their own totals. Data is stored in a Google Sheet.
 
-- `index.html`, `manifest.webmanifest`, `sw.js`, `config.js`, icons: the app (host with GitHub Pages).
-- `apps-script/`: server code. Paste into the Google Sheet's Apps Script, deploy as Web app (Execute as: Me, Access: Anyone).
-- After deploying, put the `/exec` URL in `config.js` (`APP_API_URL`).
-- Add to Home screen: Android Chrome shows an "Add to Home screen" banner; on iPhone use Share > Add to Home Screen.
-- December: login is by store and name only (no PIN). Never commit sheet data.
+- `index.html` + `config.js`: the page (GitHub Pages).
+- `apps-script/Code.gs`: server code (Google Apps Script bound to the data sheet).

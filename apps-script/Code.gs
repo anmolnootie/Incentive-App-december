@@ -1,156 +1,130 @@
-// Pet Point Incentive Log - Google Apps Script web app (bound to the "Pet Point Incentive Data" sheet)
+// Pet Point - December 2026 incentive data collection (Google Apps Script, bound to the data sheet).
+// Store managers send December totals for their store (self + helpers).
+// Floating managers, vets and paravets send their own totals.
 var TZ = 'Asia/Kolkata';
-var STORES = ['Dwarka','Punjabi Bagh','Rajouri Garden','Model Town','Vasant Kunj','Rohini','Chandigarh','M3M','Floating Pool'];
+var STORES = ['Dwarka','Punjabi Bagh','Rajouri Garden','Model Town','Vasant Kunj','Rohini','Chandigarh','M3M'];
 
-function doGet() {
-  return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('Pet Point Incentive Log')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOW_ALL);
-}
+function doGet() { return HtmlService.createHtmlOutput('Pet Point December incentive data - server is running.'); }
 
-function sh_(name) { return SpreadsheetApp.getActive().getSheetByName(name); }
+function sh_(n) { return SpreadsheetApp.getActive().getSheetByName(n); }
 
 function employees_() {
   var v = sh_('Employees').getDataRange().getValues(), out = [];
   for (var i = 1; i < v.length; i++) {
     if (!v[i][0]) continue;
     out.push({ id: String(v[i][0]).trim(), name: String(v[i][1]), store: String(v[i][2]), role: String(v[i][3]),
-      status: String(v[i][4]), pin: String(v[i][5]).trim(), note: String(v[i][6] || '') });
+      status: String(v[i][4]), note: String(v[i][6] || '') });
   }
   return out;
 }
-
-function isActive_(e) { return e.status === 'Active' || e.status === 'Notice Period'; }
+function active_(e) { return e.status === 'Active' || e.status === 'Notice Period'; }
+function floating_(e) { return e.store === 'Floating Pool'; }
 function isManager_(e) { return e.role === 'Store Manager' || (/manager/i.test(e.note) && e.role === 'Head Groomer'); }
-
-function auth_(id, pin) {
-  id = String(id || '').trim(); pin = String(pin || '').trim();
-  var list = employees_();
-  for (var i = 0; i < list.length; i++) {
-    var e = list[i];
-    if (e.id === id) {
-      if (!isActive_(e)) throw new Error('This ID is not active.');
-      // December: no PIN required (login by store + name only)
-      return e;
-    }
-  }
-  throw new Error('Employee not found.');
-}
+// Who may use the form: store managers, floating managers, vets, paravets
+function eligible_(e) { return active_(e) && (isManager_(e) || e.role === 'Vet' || e.role === 'Paravet'); }
 
 function itemsFor_(e) {
   var v = sh_('Items').getDataRange().getValues(), out = [];
   var roles = [e.role]; if (isManager_(e) && e.role !== 'Store Manager') roles.push('Store Manager');
   for (var i = 1; i < v.length; i++) {
     if (v[i][0] && roles.indexOf(String(v[i][1])) >= 0)
-      out.push({ code: String(v[i][0]), item: String(v[i][2]), type: String(v[i][3]), unit: String(v[i][6]) });
+      out.push({ code: String(v[i][0]), item: String(v[i][2]), type: String(v[i][3]) });
   }
   return out;
 }
 
 function getBootstrap() {
-  var list = employees_().filter(isActive_).map(function (e) { return { id: e.id, name: e.name, store: e.store, role: e.role }; });
-  return { stores: STORES, employees: list };
+  return { stores: STORES, employees: employees_().filter(eligible_).map(function (e) { return { id: e.id, name: e.name, store: e.store, role: e.role }; }) };
 }
 
-function login(id, pin) {
-  var e = auth_(id, pin);
-  return { id: e.id, name: e.name, store: e.store, role: e.role, floating: e.store === 'Floating Pool',
-    canApprove: isManager_(e), items: itemsFor_(e), minDate: minDate_() };
+function periodEnd_() {
+  var v = sh_('Settings').getRange('B2').getValue();
+  return v instanceof Date ? v : new Date(String(v || '2026-12-31') + 'T00:00:00');
 }
 
-function minDate_() {
-  var v = sh_('Settings').getRange('B1').getValue();
-  return v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd') : String(v || '2026-12-01');
+// current approved totals: key empId|code|store -> qty
+function totals_() {
+  var v = sh_('Entries').getDataRange().getValues(), t = {};
+  for (var i = 1; i < v.length; i++) if (v[i][10] === 'Approved') t[v[i][4] + '|' + v[i][7] + '|' + v[i][3]] = Number(v[i][9]);
+  return t;
 }
 
-function fmtDate_(d) { return Utilities.formatDate(new Date(d), TZ, 'yyyy-MM-dd'); }
-
-function submitEntries(id, pin, dateStr, storeWorked, rows) {
-  var e = auth_(id, pin);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr))) throw new Error('Choose a date.');
-  var today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
-  var min = minDate_();
-  if (dateStr > today) throw new Error('Future dates are not allowed.');
-  if (dateStr < min) throw new Error('You can log only from ' + min + ' (start of the payout month).');
-  var store = e.store === 'Floating Pool' ? String(storeWorked || '') : e.store;
-  if (STORES.indexOf(store) < 0 || store === 'Floating Pool') throw new Error('Choose the store you worked at.');
-  var allowed = {}; itemsFor_(e).forEach(function (it) { allowed[it.code] = it; });
-  var out = [], now = new Date(), parts = dateStr.split('-');
-  var wd = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-  (rows || []).forEach(function (r) {
-    var it = allowed[r.code]; if (!it) throw new Error('Item not allowed: ' + r.code);
-    var q = Number(r.qty); if (!q) return;
-    if (it.type === 'Count') { if (q < 0 || q % 1 !== 0 || q > 500) throw new Error('Invalid number for ' + it.item); }
-    else if (q < 0 || q > 1000000) throw new Error('Invalid amount for ' + it.item);
-    out.push(['L' + Utilities.getUuid().slice(0, 8).toUpperCase(), now, wd, store, e.id, e.name, e.role, it.code, it.item, q, 'Pending', '', '', '']);
+function people_(e, store) {
+  var list = [e];
+  if (isManager_(e) && !floating_(e)) {
+    employees_().forEach(function (x) { if (x.id !== e.id && active_(x) && x.store === e.store && x.role === 'Store Helper') list.push(x); });
+  }
+  var t = totals_();
+  return list.map(function (x) {
+    return { id: x.id, name: x.name, role: x.role, items: itemsFor_(x).map(function (it) {
+      return { code: it.code, item: it.item, type: it.type, qty: t[x.id + '|' + it.code + '|' + store] || 0 }; }) };
   });
-  if (!out.length) throw new Error('Enter at least one number.');
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
-  try {
-    var s = sh_('Entries'); var start = s.getLastRow() + 1;
-    s.getRange(start, 1, out.length, 14).setValues(out);
-    s.getRange(start, 3, out.length, 1).setNumberFormat('yyyy-mm-dd');
-  } finally { lock.releaseLock(); }
-  return { saved: out.length };
 }
 
-function entryRow_(r) {
-  return { id: r[0], date: fmtDate_(r[2]), store: r[3], empId: r[4], name: r[5], item: r[8], qty: r[9], status: r[10], by: r[11] };
-}
-
-function myEntries(id, pin) {
-  var e = auth_(id, pin);
-  var v = sh_('Entries').getDataRange().getValues(), out = [];
-  for (var i = v.length - 1; i >= 1 && out.length < 300; i--) {
-    if (String(v[i][4]) === e.id) out.push(entryRow_(v[i]));
+function me_(id) {
+  id = String(id || '').trim();
+  var l = employees_();
+  for (var i = 0; i < l.length; i++) if (l[i].id === id) {
+    if (!eligible_(l[i])) throw new Error('This person does not send data in this form.');
+    return l[i];
   }
-  return out;
+  throw new Error('Employee not found.');
 }
 
-function storeFor_(e, store) {
-  if (!isManager_(e)) throw new Error('Managers only.');
-  if (e.store === 'Floating Pool') { if (STORES.indexOf(store) < 0 || store === 'Floating Pool') throw new Error('Choose a store.'); return store; }
-  return e.store;
+// Returns who the person can send data for, with current totals. Floating people choose the store.
+function load(id, store) {
+  var e = me_(id);
+  var st = floating_(e) ? String(store || '') : e.store;
+  if (floating_(e) && STORES.indexOf(st) < 0) return { me: { id: e.id, name: e.name, role: e.role, store: e.store, floating: true }, store: '', people: [] };
+  return { me: { id: e.id, name: e.name, role: e.role, store: e.store, floating: floating_(e) }, store: st, people: people_(e, st) };
 }
 
-function pending(id, pin, store) {
-  var e = auth_(id, pin); var st = storeFor_(e, store);
-  var v = sh_('Entries').getDataRange().getValues(), out = [];
-  for (var i = 1; i < v.length; i++) {
-    if (v[i][10] === 'Pending' && v[i][3] === st) out.push(entryRow_(v[i]));
-  }
-  return { store: st, entries: out };
-}
-
-function decide(id, pin, entryIds, action, store) {
-  var e = auth_(id, pin); var st = storeFor_(e, store);
-  if (action !== 'Approved' && action !== 'Rejected') throw new Error('Bad action.');
-  var want = {}; (entryIds || []).forEach(function (x) { want[x] = true; });
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
-  var n = 0;
+function submitTotals(id, store, data) {
+  var e = me_(id);
+  var st = floating_(e) ? String(store || '') : e.store;
+  if (STORES.indexOf(st) < 0) throw new Error('Choose the store.');
+  var allowed = {}; people_(e, st).forEach(function (p) { allowed[p.id] = p; });
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  var changed = 0;
   try {
-    var s = sh_('Entries'), v = s.getDataRange().getValues(), now = new Date();
-    for (var i = 1; i < v.length; i++) {
-      if (want[v[i][0]] && v[i][10] === 'Pending' && v[i][3] === st) {
-        s.getRange(i + 1, 11, 1, 3).setValues([[action, e.name + ' (' + e.id + ')', now]]); n++;
-      }
+    var s = sh_('Entries'), v = s.getDataRange().getValues(), now = new Date(), wd = periodEnd_(), add = [];
+    var cur = {};  // key -> row numbers (1-based) of Approved rows
+    for (var i = 1; i < v.length; i++) if (v[i][10] === 'Approved') {
+      var k = v[i][4] + '|' + v[i][7] + '|' + v[i][3]; (cur[k] = cur[k] || []).push(i + 1);
+    }
+    (data || []).forEach(function (p) {
+      var person = allowed[p.id]; if (!person) throw new Error('Not allowed for ' + p.id);
+      var byCode = {}; person.items.forEach(function (it) { byCode[it.code] = it; });
+      (p.items || []).forEach(function (r) {
+        var it = byCode[r.code]; if (!it) throw new Error('Item not allowed: ' + r.code);
+        var q = Number(r.qty) || 0;
+        if (it.type === 'Count') { if (q < 0 || q % 1 !== 0 || q > 5000) throw new Error('Invalid number for ' + it.item); }
+        else if (q < 0 || q > 100000000) throw new Error('Invalid amount for ' + it.item);
+        var key = p.id + '|' + r.code + '|' + st, rows = cur[key] || [];
+        var old = rows.length ? Number(v[rows[rows.length - 1] - 1][9]) : 0;
+        if (q === old) return;
+        rows.forEach(function (rn) { s.getRange(rn, 11).setValue('Replaced'); });
+        if (q > 0) add.push(['L' + Utilities.getUuid().slice(0, 8).toUpperCase(), now, wd, st, person.id, person.name, person.role, r.code, it.item, q,
+          'Approved', (person.id === e.id ? 'Self' : 'Manager ' + e.name + ' (' + e.id + ')'), now, '']);
+        changed++;
+      });
+    });
+    if (add.length) {
+      var start = s.getLastRow() + 1;
+      s.getRange(start, 1, add.length, 14).setValues(add);
+      s.getRange(start, 3, add.length, 1).setNumberFormat('yyyy-mm-dd');
     }
   } finally { lock.releaseLock(); }
-  return { updated: n };
+  return { changed: changed, time: Utilities.formatDate(new Date(), TZ, 'dd MMM yyyy, hh:mm a') };
 }
 
-// ---- JSON API used by the installable web app (GitHub Pages) ----
-// The browser sends POST with Content-Type text/plain: {"fn":"login","args":["E001","1234"]}
 function doPost(e) {
   var out;
   try {
     var req = JSON.parse(e.postData.contents);
-    var allowed = { getBootstrap: getBootstrap, login: login, submitEntries: submitEntries, myEntries: myEntries, pending: pending, decide: decide };
+    var allowed = { getBootstrap: getBootstrap, load: load, submitTotals: submitTotals };
     if (!allowed[req.fn]) throw new Error('Unknown request.');
     out = { ok: true, data: allowed[req.fn].apply(null, req.args || []) };
-  } catch (err) {
-    out = { ok: false, error: String(err && err.message ? err.message : err) };
-  }
+  } catch (err) { out = { ok: false, error: String(err && err.message ? err.message : err) }; }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
