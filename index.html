@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pet Point Incentive Log</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#C8102E">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-title" content="Incentive">
+<script src="config.js"></script>
+<style>
+:root{--red:#C8102E;--amb:#F59E0B;--ink:#1f2937;--mut:#6b7280;--bg:#f6f7f9}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--red);color:#fff;padding:14px 16px;border-bottom:4px solid var(--amb)}
+header h1{margin:0;font-size:18px}header p{margin:2px 0 0;font-size:12px;opacity:.9}
+main{max-width:520px;margin:0 auto;padding:14px}
+.card{background:#fff;border-radius:10px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px}
+select,input{width:100%;padding:11px;border:1px solid #d1d5db;border-radius:8px;font-size:16px;background:#fff}
+button{border:0;border-radius:8px;padding:12px 14px;font-size:15px;font-weight:bold;cursor:pointer}
+.pri{background:var(--red);color:#fff;width:100%;margin-top:14px}.sec{background:#e5e7eb;color:var(--ink)}
+.ok{background:#16a34a;color:#fff}.no{background:#dc2626;color:#fff}
+.tabs{display:flex;gap:6px;margin-bottom:12px}.tabs button{flex:1;background:#e5e7eb;font-size:14px}.tabs button.on{background:var(--red);color:#fff}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid #f0f0f0}
+.row:last-child{border:0}.row .t{flex:1;font-size:14px}.row .u{font-size:11px;color:var(--mut)}
+.qty{display:flex;align-items:center;gap:6px}.qty button{width:38px;height:38px;padding:0;background:#e5e7eb;font-size:20px}
+.qty input{width:64px;text-align:center;padding:8px}
+.msg{padding:10px;border-radius:8px;margin-top:10px;font-size:14px}.err{background:#fee2e2;color:#991b1b}.good{background:#dcfce7;color:#166534}
+.tag{font-size:11px;padding:2px 8px;border-radius:99px;font-weight:bold}.Pending{background:#fef3c7;color:#92400e}.Approved{background:#dcfce7;color:#166534}.Rejected{background:#fee2e2;color:#991b1b}
+.mut{color:var(--mut);font-size:13px}.hide{display:none}
+</style></head><body>
+<header><h1>Pet Point · Incentive Log</h1><p>Log your daily work. Counts only. Your store manager approves.</p></header>
+<div id="inst" class="hide" style="background:#fff7e8;border-bottom:1px solid #f3d9a8;padding:10px 14px;font-size:13px;display:flex;gap:10px;align-items:center;justify-content:space-between">
+<span id="instTxt">Add this app to your home screen</span><span><button class="pri" id="instBtn" style="width:auto;margin:0;padding:8px 12px;font-size:13px">Add to Home screen</button> <button class="sec" id="instX" style="padding:8px 10px;font-size:13px">✕</button></span></div>
+<main>
+<div id="login" class="card">
+  <label>Store</label><select id="lStore"></select>
+  <label>Your name</label><select id="lName"></select>
+  <label>PIN</label><input id="lPin" type="password" inputmode="numeric" maxlength="8" placeholder="Your PIN">
+  <button class="pri" id="lBtn">Login</button><div id="lMsg"></div>
+</div>
+<div id="app" class="hide">
+  <div class="card" style="display:flex;justify-content:space-between;align-items:center">
+    <div><b id="who"></b><div class="mut" id="whoSub"></div></div><button class="sec" id="out">Logout</button></div>
+  <div class="tabs"><button id="tLog" class="on">Log work</button><button id="tMine">My entries</button><button id="tApp" class="hide">Approve</button></div>
+  <div id="vLog" class="card">
+    <label>Date of work</label><input type="date" id="d">
+    <div id="fl" class="hide"><label>Store you worked at</label><select id="fs"></select></div>
+    <div id="items"></div>
+    <button class="pri" id="sub">Submit for approval</button><div id="sMsg"></div>
+  </div>
+  <div id="vMine" class="card hide"></div>
+  <div id="vApp" class="card hide">
+    <div id="as" class="hide"><label>Store</label><select id="aStore"></select></div>
+    <div id="aList"></div>
+    <div id="aBtns" class="hide" style="display:flex;gap:8px;margin-top:12px">
+      <button class="ok" id="bOk" style="flex:1">Approve selected</button><button class="no" id="bNo" style="flex:1">Reject selected</button></div>
+    <button class="sec hide" id="bAll" style="width:100%;margin-top:8px">Approve all</button><div id="aMsg"></div>
+  </div>
+</div>
+</main>
+<script>
+var S={emps:[],stores:[],u:null,pin:''};
+function $(i){return document.getElementById(i)}
+function run(fn,args,ok,fail){
+  if(!window.APP_API_URL){fail('App is not connected yet. Ask head office.');return}
+  fetch(window.APP_API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args})})
+   .then(function(r){return r.json()}).then(function(j){if(j.ok)ok(j.data);else fail(j.error)})
+   .catch(function(){fail('No internet or server busy. Try again.')})}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function msg(id,t,good){$(id).innerHTML='<div class="msg '+(good?'good':'err')+'">'+esc(t)+'</div>'}
+function ymd(d){var m=d.getMonth()+1,x=d.getDate();return d.getFullYear()+'-'+(m<10?'0':'')+m+'-'+(x<10?'0':'')+x}
+run('getBootstrap',[],function(b){S.emps=b.employees;S.stores=b.stores;
+  var st=[...new Set(b.employees.map(function(e){return e.store}))];
+  $('lStore').innerHTML='<option value="">Select store</option>'+st.map(function(s){return'<option>'+esc(s)+'</option>'}).join('')},function(e){msg('lMsg',e)});
+$('lStore').onchange=function(){var s=this.value;$('lName').innerHTML='<option value="">Select name</option>'+S.emps.filter(function(e){return e.store===s}).map(function(e){return'<option value="'+esc(e.id)+'">'+esc(e.name)+' ('+esc(e.role)+')</option>'}).join('')};
+$('lBtn').onclick=function(){var id=$('lName').value,pin=$('lPin').value;if(!id||!pin){msg('lMsg','Select your name and enter PIN.');return}
+  $('lBtn').disabled=true;run('login',[id,pin],function(u){$('lBtn').disabled=false;S.u=u;S.pin=pin;$('lPin').value='';start()},function(e){$('lBtn').disabled=false;msg('lMsg',e)})};
+$('out').onclick=function(){S.u=null;S.pin='';$('app').classList.add('hide');$('login').classList.remove('hide');$('lMsg').innerHTML=''};
+function tab(t){['Log','Mine','App'].forEach(function(x){$('v'+x).classList.toggle('hide',x!==t);$('t'+x).classList.toggle('on',x===t)});if(t==='Mine')loadMine();if(t==='App')loadPend()}
+$('tLog').onclick=function(){tab('Log')};$('tMine').onclick=function(){tab('Mine')};$('tApp').onclick=function(){tab('App')};
+function start(){$('login').classList.add('hide');$('app').classList.remove('hide');var u=S.u;
+  $('who').textContent=u.name;$('whoSub').textContent=u.role+' · '+u.store;
+  $('tApp').classList.toggle('hide',!u.canApprove);
+  var t=new Date(),m=new Date(Date.now()-7*864e5);$('d').value=ymd(t);$('d').max=ymd(t);$('d').min=ymd(m);
+  $('fl').classList.toggle('hide',!u.floating);
+  var opt='<option value="">Select store</option>'+S.stores.filter(function(s){return s!=='Floating Pool'}).map(function(s){return'<option>'+esc(s)+'</option>'}).join('');
+  $('fs').innerHTML=opt;$('aStore').innerHTML=opt;$('as').classList.toggle('hide',!u.floating);
+  drawItems();tab('Log')}
+function drawItems(){var u=S.u;if(!u.items.length){$('items').innerHTML='<p class="mut">Nothing to log for your role. Your incentive is calculated from store grooming sales.</p>';$('sub').classList.add('hide');return}
+  $('sub').classList.remove('hide');
+  $('items').innerHTML=u.items.map(function(it,i){var amt=it.type==='Amount';
+    return'<div class="row"><div class="t">'+esc(it.item)+'<div class="u">'+(amt?'Enter amount in Rs':'Number done')+'</div></div><div class="qty">'+
+    (amt?'':'<button type="button" data-i="'+i+'" data-d="-1">−</button>')+'<input type="number" min="0" inputmode="numeric" id="q'+i+'" value="0">'+
+    (amt?'':'<button type="button" data-i="'+i+'" data-d="1">+</button>')+'</div></div>'}).join('');
+  [].forEach.call($('items').querySelectorAll('button'),function(b){b.onclick=function(){var el=$('q'+b.dataset.i);el.value=Math.max(0,(Number(el.value)||0)+Number(b.dataset.d))}})}
+$('sub').onclick=function(){var u=S.u,rows=[];u.items.forEach(function(it,i){var q=Number($('q'+i).value)||0;if(q>0)rows.push({code:it.code,qty:q})});
+  if(!rows.length){msg('sMsg','Enter at least one number.');return}
+  if(u.floating&&!$('fs').value){msg('sMsg','Choose the store you worked at.');return}
+  var sum=rows.map(function(r){return r.qty}).length;
+  if(!confirm('Submit '+sum+' item(s) for '+$('d').value+'?'))return;
+  $('sub').disabled=true;
+  run('submitEntries',[u.id,S.pin,$('d').value,$('fs').value,rows],function(r){$('sub').disabled=false;msg('sMsg','Saved. Waiting for manager approval.',true);u.items.forEach(function(x,i){$('q'+i).value=0})},function(e){$('sub').disabled=false;msg('sMsg',e)})};
+function loadMine(){$('vMine').innerHTML='<p class="mut">Loading…</p>';run('myEntries',[S.u.id,S.pin],function(l){
+  $('vMine').innerHTML=l.length?l.map(function(e){return'<div class="row"><div class="t">'+esc(e.item)+' × '+esc(e.qty)+'<div class="u">'+esc(e.date)+' · '+esc(e.store)+'</div></div><span class="tag '+esc(e.status)+'">'+esc(e.status)+'</span></div>'}).join(''):'<p class="mut">No entries yet.</p>'},function(e){$('vMine').innerHTML='<div class="msg err">'+esc(e)+'</div>'})}
+var P=[];
+function loadPend(){var st=S.u.floating?$('aStore').value:'';if(S.u.floating&&!st){$('aList').innerHTML='<p class="mut">Choose a store.</p>';return}
+  $('aList').innerHTML='<p class="mut">Loading…</p>';run('pending',[S.u.id,S.pin,st],function(r){P=r.entries;
+  $('aList').innerHTML=P.length?P.map(function(e,i){return'<label class="row" style="margin:0;cursor:pointer"><input type="checkbox" class="ck" value="'+esc(e.id)+'" style="width:22px;height:22px"><div class="t">'+esc(e.name)+' — '+esc(e.item)+' × '+esc(e.qty)+'<div class="u">'+esc(e.date)+'</div></div></label>'}).join(''):'<p class="mut">Nothing waiting for approval.</p>';
+  $('aBtns').classList.toggle('hide',!P.length);$('bAll').classList.toggle('hide',!P.length);$('aBtns').style.display=P.length?'flex':'none'},function(e){$('aList').innerHTML='<div class="msg err">'+esc(e)+'</div>'})}
+$('aStore').onchange=loadPend;
+function decide(action,all){var ids=all?P.map(function(e){return e.id}):[].map.call(document.querySelectorAll('.ck:checked'),function(c){return c.value});
+  if(!ids.length){msg('aMsg','Select entries first.');return}if(!confirm(action+' '+ids.length+' entr'+(ids.length>1?'ies':'y')+'?'))return;
+  run('decide',[S.u.id,S.pin,ids,action,S.u.floating?$('aStore').value:''],function(r){msg('aMsg',r.updated+' '+action.toLowerCase(),true);loadPend()},function(e){msg('aMsg',e)})}
+$('bOk').onclick=function(){decide('Approved',false)};$('bNo').onclick=function(){decide('Rejected',false)};$('bAll').onclick=function(){decide('Approved',true)};
+
+var dp=null,standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+var ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+function showInst(){if(!standalone&&!localStorageDismissed())$('inst').classList.remove('hide')}
+function localStorageDismissed(){try{return localStorage.getItem('instX')==='1'}catch(e){return false}}
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();dp=e;showInst()});
+if(ios&&!standalone){$('instTxt').textContent='iPhone: tap Share, then "Add to Home Screen"';$('instBtn').classList.add('hide');showInst()}
+$('instBtn').onclick=function(){if(dp){dp.prompt();dp.userChoice.then(function(){dp=null;$('inst').classList.add('hide')})}else{alert('Chrome menu (⋮) > Add to Home screen / Install app')}};
+$('instX').onclick=function(){$('inst').classList.add('hide');try{localStorage.setItem('instX','1')}catch(e){}};
+if(!ios&&!standalone){setTimeout(function(){if(!dp)showInst()},2500)}
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){})}
+</script></body></html>
